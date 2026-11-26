@@ -1,0 +1,116 @@
+#!/usr/bin/env python3
+"""peek: read several file ranges, or grep with context, in one call.
+
+Output is numbered and capped, so one call replaces many sed/cat/grep turns.
+"""
+import argparse
+import re
+import sys
+from pathlib import Path
+
+HELP_EPILOG = """\
+examples:
+  peek a.py:10-40 b.py:1-20 c.md          ranges; no range = whole file (capped)
+  peek a.py:50                            from line 50
+  peek --grep 'def main' -C 3 src/        grep + context, files or dirs
+  peek --max-lines 80 a.py b.py           change the total line cap (default 200)
+"""
+
+
+def parse_spec(spec):
+    m = re.fullmatch(r"(.+?):(\d*)(?:-(\d*))?", spec)
+    if not m or Path(spec).exists():
+        return spec, 1, None
+    path, a, b = m.group(1), m.group(2), m.group(3)
+    start = int(a) if a else 1
+    if b is None:
+        return path, start, None
+    return path, start, int(b) if b else None
+
+
+def read_lines(path):
+    try:
+        return Path(path).read_text(errors="replace").splitlines()
+    except (OSError, IsADirectoryError) as e:
+        return e
+
+
+def files_under(p):
+    p = Path(p)
+    if p.is_file():
+        return [p]
+    skip = {".git", "node_modules", "target", "dist", ".venv", "__pycache__"}
+    out = []
+    for f in sorted(p.rglob("*")):
+        if f.is_file() and not (skip & set(f.parts)):
+            out.append(f)
+    return out
+
+
+def main():
+    ap = argparse.ArgumentParser(
+        prog="peek",
+        description="Print several file ranges, or grep + context, in one capped call.",
+        epilog=HELP_EPILOG,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    ap.add_argument("targets", nargs="+", help="FILE[:START-END] (or paths with --grep)")
+    ap.add_argument("--grep", "-g", metavar="PAT", help="regex; print matches with context")
+    ap.add_argument("-C", type=int, default=2, metavar="N", help="context lines for --grep (default 2)")
+    ap.add_argument("--max-lines", type=int, default=200, metavar="N", help="total output cap (default 200)")
+    args = ap.parse_args()
+
+    out = []
+    seen = {}
+
+    def emit(s):
+        out.append(s)
+
+    if args.grep:
+        rx = re.compile(args.grep)
+        for t in args.targets:
+            for f in files_under(t):
+                lines = read_lines(f)
+                if isinstance(lines, Exception):
+                    continue
+                hits = [i for i, l in enumerate(lines) if rx.search(l)]
+                if not hits:
+                    continue
+                emit(f"== {f}  ({len(hits)} match{'es' if len(hits) != 1 else ''})")
+                last = -1
+                for h in hits:
+                    lo, hi = max(0, h - args.C), min(len(lines), h + args.C + 1)
+                    lo = max(lo, last + 1)
+                    if lo > last + 1 and last >= 0:
+                        emit("--")
+                    for i in range(lo, hi):
+                        emit(f"{i + 1}{':' if i == h else '-'}{lines[i]}")
+                    last = max(last, hi - 1)
+    else:
+        for spec in args.targets:
+            path, start, end = parse_spec(spec)
+            lines = read_lines(path)
+            if isinstance(lines, Exception):
+                emit(f"== {path}  ERROR: {lines.strerror or lines}")
+                continue
+            end = min(end or len(lines), len(lines))
+            note = ""
+            if path in seen:
+                note = "  (file already shown above)"
+            seen[path] = True
+            emit(f"== {path}:{start}-{end} of {len(lines)}{note}")
+            for i in range(start - 1, end):
+                emit(f"{i + 1}\t{lines[i]}")
+
+    if len(out) > args.max_lines:
+        extra = len(out) - args.max_lines
+        out = out[: args.max_lines]
+        out.append(f"[peek: output capped at {args.max_lines} lines, {extra} more; narrow ranges or raise --max-lines]")
+    sys.stdout.write("\n".join(out) + ("\n" if out else ""))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except BrokenPipeError:
+        pass

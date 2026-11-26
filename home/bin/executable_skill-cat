@@ -1,0 +1,87 @@
+#!/usr/bin/env python3
+"""skill-cat: print a SKILL.md and chosen reference files in one call, with a size cap."""
+import argparse
+import glob
+import os
+import sys
+from pathlib import Path
+
+HOME = Path.home()
+EPILOG = """\
+NAME is a skill folder name, or plugin:skill (matches the plugin folder too).
+Searched in order: ./.claude/skills, ~/.claude/skills, ~/.agents/skills,
+~/.claude/plugins (cache, marketplaces).
+
+examples:
+  skill-cat brainstorming
+  skill-cat ds-code-review --refs references/standards.md
+  skill-cat ds-code-review --list          list reference files, print nothing else
+  skill-cat superpowers:writing-plans --all-refs --max-chars 20000
+"""
+
+
+def find(name):
+    plugin, _, skill = name.rpartition(":")
+    roots = [Path(".claude/skills"), HOME / ".claude/skills", HOME / ".agents/skills"]
+    for r in roots:
+        d = r / skill
+        if (d / "SKILL.md").is_file():
+            return d
+    pat = str(HOME / ".claude/plugins/**/skills" / skill / "SKILL.md")
+    hits = sorted(glob.glob(pat, recursive=True), key=os.path.getmtime, reverse=True)
+    if plugin:
+        hits = [h for h in hits if f"/{plugin}/" in h] or hits
+    return Path(hits[0]).parent if hits else None
+
+
+def main():
+    ap = argparse.ArgumentParser(prog="skill-cat", description=__doc__, epilog=EPILOG,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("name")
+    ap.add_argument("--refs", default="", help="comma-separated reference paths, relative to the skill folder")
+    ap.add_argument("--all-refs", action="store_true", help="also print every file under references/")
+    ap.add_argument("--list", action="store_true", help="list files in the skill folder with sizes")
+    ap.add_argument("--max-chars", type=int, default=30000, help="total output cap (default 30000)")
+    a = ap.parse_args()
+
+    d = find(a.name)
+    if not d:
+        sys.exit(f"skill-cat: skill not found: {a.name}")
+    files = sorted(p for p in d.rglob("*") if p.is_file())
+    if a.list:
+        print(f"# {d}")
+        for p in files:
+            print(f"{p.stat().st_size:>8}  {p.relative_to(d)}")
+        return
+    parts = [d / "SKILL.md"]
+    for r in filter(None, a.refs.split(",")):
+        p = d / r.strip()
+        parts.append(p)
+    if a.all_refs:
+        parts += [p for p in files if "references" in p.relative_to(d).parts and p not in parts]
+    out, used = [], 0
+    for p in parts:
+        rel = p.relative_to(d) if p.is_relative_to(d) else p
+        try:
+            text = p.read_text(errors="replace")
+        except OSError as e:
+            out.append(f"===== {rel}  ERROR: {e.strerror}")
+            continue
+        room = a.max_chars - used
+        head = f"===== {rel}  ({len(text)} chars)"
+        if room <= 0:
+            out.append(f"{head}  SKIPPED: cap reached")
+            continue
+        if len(text) > room:
+            text = text[:room] + f"\n[skill-cat: truncated at {a.max_chars} chars; use --max-chars or peek]"
+        used += len(text)
+        out.append(f"{head}\n{text.rstrip()}")
+    print(f"# {d}")
+    print("\n".join(out))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except BrokenPipeError:
+        pass

@@ -137,6 +137,7 @@ Scripts automatically install packages during `chezmoi apply`:
 | `setup-atuin`                       | Configure history system                                                                          |
 | `brewup`                            | Homebrew update shortcut                                                                          |
 | `vidproc`                           | Shrink videos (files or folders) for review and AI chat uploads: resize, speed up, compress       |
+| `peek` / `skill-cat` / `git-brief`  | Compact reads for agents: file ranges and grep, SKILL.md plus references, git summary and capped diffs |
 
 ## Plugin Systems
 

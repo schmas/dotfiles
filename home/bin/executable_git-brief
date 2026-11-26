@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# git-brief: compact repo summary, and capped `git diff` / `git show`.
+usage() {
+  cat <<'USAGE'
+usage:
+  git-brief [-C DIR] [--fetch]            branch, ahead/behind, short status, last 5 commits
+  git-brief [-C DIR] diff [GIT-ARGS...]   capped git diff (file list first when over the cap)
+  git-brief [-C DIR] show [GIT-ARGS...]   capped git show
+options:
+  --max N     line cap for diff/show (default 150; env GIT_BRIEF_MAX)
+  --fetch     run `git fetch --quiet` first (summary mode)
+When the output is over the cap, git-brief prints the first N lines, then the
+file list (--stat) and the command to view the rest. The full text is never saved.
+USAGE
+}
+dir=.; max=${GIT_BRIEF_MAX:-150}; fetch=0; mode=brief; rest=()
+while [ $# -gt 0 ]; do
+  case $1 in
+    -h|--help) usage; exit 0 ;;
+    -C) dir=$2; shift 2 ;;
+    --max) max=$2; shift 2 ;;
+    --fetch) fetch=1; shift ;;
+    diff|show) if [ "$mode" = brief ]; then mode=$1; shift; rest=("$@"); break; else rest+=("$1"); shift; fi ;;
+    *) echo "git-brief: unknown argument: $1" >&2; usage >&2; exit 2 ;;
+  esac
+done
+g() { git -C "$dir" "$@"; }
+g rev-parse --git-dir >/dev/null 2>&1 || { echo "git-brief: not a git repo: $dir" >&2; exit 1; }
+
+capped() { # $1 = diff|show
+  local cmd=$1 tmp total
+  tmp=$(mktemp); trap 'rm -f "$tmp"' RETURN
+  g --no-pager "$cmd" --no-color "${rest[@]}" >"$tmp" 2>&1
+  total=$(wc -l <"$tmp" | tr -d ' ')
+  if [ "$total" -le "$max" ]; then cat "$tmp"; return; fi
+  head -n "$max" "$tmp"
+  echo "[git-brief: $total lines, showing $max. Files:]"
+  g --no-pager "$cmd" --no-color --stat=100 --format= "${rest[@]}" 2>&1 | head -n 40
+  echo "[git-brief: full text: git $cmd ${rest[*]} | sed -n '$((max+1)),\$p'  (or add --max N)]"
+}
+
+case $mode in
+  diff|show) capped "$mode" ;;
+  brief)
+    [ $fetch = 1 ] && g fetch --quiet 2>&1 | head -n 3
+    br=$(g branch --show-current); [ -z "$br" ] && br="(detached $(g rev-parse --short HEAD))"
+    up=$(g rev-parse --abbrev-ref '@{upstream}' 2>/dev/null)
+    if [ -n "$up" ]; then
+      read -r ahead behind <<<"$(g rev-list --left-right --count "HEAD...$up" | tr '\t' ' ')"
+      echo "branch $br -> $up  ahead $ahead behind $behind"
+    else echo "branch $br (no upstream)"; fi
+    st=$(g status --short | head -n 30); n=$(g status --short | wc -l | tr -d ' ')
+    if [ "$n" = 0 ]; then echo "status clean"; else echo "status $n changed:"; echo "$st"; [ "$n" -gt 30 ] && echo "... $((n-30)) more"; fi
+    echo "worktrees $(g worktree list | wc -l | tr -d ' '), stashes $(g stash list | wc -l | tr -d ' ')"
+    echo "log:"; g --no-pager log -5 --format='%h %ad %an: %s' --date=short | cut -c1-120
+    ;;
+esac
