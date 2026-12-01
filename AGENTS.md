@@ -171,5 +171,11 @@ docs: update SHELL-REFERENCE with new aliases
 | [deployment-guide.md](./.agents/docs/deployment-guide.md)         | Installation, apply pipeline, troubleshooting |
 | [project-roadmap.md](./.agents/docs/project-roadmap.md)           | Stateful record: open questions               |
 | [codebase-summary.md](./.agents/docs/codebase-summary.md)         | Navigation map: concern → location            |
+| [claude-code-setup.md](./docs/claude-code-setup.md)               | Claude CLI, marketplaces, plugins, MCP servers |
 | [SHELL-REFERENCE.md](./SHELL-REFERENCE.md)                        | All aliases/functions                         |
 | [SHORTCUTS-REFERENCE.md](./SHORTCUTS-REFERENCE.md)                | Terminal keyboard shortcuts                   |
+
+## Claude Code setup
+
+When you add or remove a Claude Code plugin, marketplace or MCP server, update
+[docs/claude-code-setup.md](./docs/claude-code-setup.md) in the same change.
