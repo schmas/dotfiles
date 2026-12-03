@@ -31,6 +31,7 @@ If a marketplace is missing, add it with `claude plugin marketplace add <source>
 | `worktrunk` | github `max-sixty/worktrunk` |
 | `cloudflare` | github `cloudflare/skills` |
 | `diagram-design` | github `cathrynlavery/diagram-design` |
+| `agricidaniel-claude-obsidian` | github `AgriciDaniel/claude-obsidian` |
 | `claude-plugins-official` | github `anthropics/claude-plugins-official` (built in) |
 
 ## 4. Install the plugins
@@ -41,6 +42,7 @@ The state column is the value in `enabledPlugins`. Install a disabled plugin onl
 | Plugin | Marketplace | State |
 | --- | --- | --- |
 | `chrome-devtools-mcp` | `claude-plugins-official` | enabled |
+| `claude-obsidian` | `agricidaniel-claude-obsidian` | enabled |
 | `clean-view` | `schmas` | enabled |
 | `cloudflare` | `cloudflare` | disabled |
 | `context7` | `claude-plugins-official` | enabled |
@@ -58,6 +60,15 @@ The state column is the value in `enabledPlugins`. Install a disabled plugin onl
 | `typesafe` | `typesafe-ai` | disabled |
 | `unifi-network` | `unifi-plugins` | disabled |
 | `worktrunk` | `worktrunk` | enabled |
+
+`claude-obsidian` needs Python 3.11 or newer. Install it at user scope:
+
+```bash
+claude plugin marketplace add AgriciDaniel/claude-obsidian
+claude plugin install claude-obsidian@agricidaniel-claude-obsidian
+```
+
+Its vault is `My Drive/98_Obsidian/Wiki` on Google Drive. A new computer gets it through Drive sync.
 
 Private plugins come from the private overlays. See the private dotfiles repos for them.
 
