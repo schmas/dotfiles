@@ -5,6 +5,8 @@
 "cargo:rust-script" = "latest"
 "npm:@fission-ai/openspec" = "latest"
 "npm:@mixedbread/mgrep" = "latest"
+"npm:@open-pencil/cli" = "latest"
+"npm:@open-pencil/mcp" = "latest"
 "npm:prettier" = "latest"
 "pipx:graphifyy" = "latest"
 age = "latest"
